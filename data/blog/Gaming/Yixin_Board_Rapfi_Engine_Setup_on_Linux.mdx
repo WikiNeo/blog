@@ -1,0 +1,147 @@
+---
+title: 'Setting Up Yixin-Board + Rapfi Engine on Linux'
+tags: [Gaming, Linux]
+date: 2026-12-17
+summary: How to pick the right branch, build Yixin-Board on Linux, wire up the Rapfi engine with its config/weights, and fix a missing board/piece skin bitmap.
+---
+
+Notes from getting [Yixin-Board](https://github.com/accreator/Yixin-Board) (a GTK3 GUI for the
+[Rapfi](https://github.com/dhbloo/Rapfi) gomoku/renju engine) running locally on Arch/CachyOS.
+
+## 1. Which branch to use: `master`, not `gtk3`
+
+The repo has `master`, `gtk3`, and `gtk2` branches. It looks confusing but it isn't:
+
+- `origin/gtk3` is an **ancestor** of `master` (`git merge-base --is-ancestor origin/gtk3 master` → true).
+  `master` = `gtk3` + one newer commit. So `gtk3` is just a stale pointer; `master` is strictly newer.
+- `origin/gtk2` is a separate, older GTK2-based line — legacy, not what you want.
+- The `Makefile` itself confirms it's already GTK3 (`pkg-config --libs --cflags gtk+-3.0`), matching the
+  README's claim that "the code has been migrated to GTK3".
+
+**Use `master`.**
+
+## 2. Building
+
+GTK3 dev headers were already installed (`pkg-config --modversion gtk+-3.0` → 3.24.52), so:
+
+```shell
+cd Yixin-Board
+make all
+```
+
+produces a working `Yixin` ELF binary directly — no CMake, just a plain `gcc` + `pkg-config gtk+-3.0`
+one-liner in the `Makefile`.
+
+## 3. The engine isn't bundled — you must supply it yourself
+
+Running `./Yixin` straight after building aborts:
+
+```
+** (Yixin:21766): ERROR **: 18:56:23.120: Panic!
+[1]    21766 abort (core dumped)  ./Yixin
+```
+
+`load_engine()` in `main.c` unconditionally does:
+
+```c
+gchar *argv[] = {"./engine", NULL};
+g_spawn_async_with_pipes(NULL, argv, NULL, G_SPAWN_DO_NOT_REAP_CHILD, NULL, NULL, &pid, ...);
+if (!ret)
+    panic(error->message);
+```
+
+If there's no executable literally named `engine` (or `engine.exe` on Windows) in the working
+directory, the spawn fails and the whole app panics/aborts.
+
+Fix: drop the Rapfi engine binary, its `config.toml`, and its weight files alongside `Yixin`:
+
+```shell
+# pick the binary matching your CPU's instruction set (check with:
+# grep -m1 flags /proc/cpuinfo | tr ' ' '\n' | grep -iE "avx512|avx2|avxvnni|sse")
+cp Rapfi-engine/pbrain-rapfi-linux-clang-avx2 Yixin-Board/engine
+chmod +x Yixin-Board/engine
+cp Rapfi-engine/config.toml Yixin-Board/
+cp Rapfi-engine/model210901.bin Yixin-Board/
+cp Rapfi-engine/mix9svq*.bin.lz4 Yixin-Board/
+```
+
+Rapfi loads `config.toml` (and the weight files it references) relative to its own working
+directory, which it inherits from the parent (`Yixin`), so everything needs to sit in the same
+folder as the `Yixin` binary.
+
+One config tweak is required: `config.toml` ships with `coord_conversion_mode = "none"` (meant for
+Piskvork), but its own comment says to use `"flipY_X"` for Yixin-Board — otherwise moves render
+with the wrong board orientation:
+
+```toml
+coord_conversion_mode = "flipY_X"
+```
+
+Verified the engine actually attaches by checking the process tree while running:
+
+```shell
+ps aux | grep -E "Yixin|engine"
+# ...
+# wikineo  34051 ./Yixin
+# wikineo  34058 ./engine     <- confirmed child process
+```
+
+## 4. Missing board/piece images
+
+Even with the engine wired up, the board rendered blank — console was flooded with:
+
+```
+(Yixin:32805): GdkPixbuf-CRITICAL **: gdk_pixbuf_get_height: assertion 'GDK_IS_PIXBUF (pixbuf)' failed
+(Yixin:32805): GdkPixbuf-CRITICAL **: gdk_pixbuf_get_bits_per_sample: assertion 'GDK_IS_PIXBUF (pixbuf)' failed
+... (repeated for every pixbuf accessor)
+```
+
+Root cause: the board and pieces are actually one sprite-sheet bitmap that the code expects at
+`./piece.bmp`:
+
+```c
+char piecepicname[80] = "piece.bmp";
+...
+pixbuf = gdk_pixbuf_new_from_file(piecepicname, NULL);
+size   = gdk_pixbuf_get_height(pixbuf);          // NULL pixbuf -> every accessor below asserts
+background = gdk_pixbuf_new_subpixbuf(pixbuf, size * 16, 3, 1, 1);
+pixbufboard[0][0] = copy_subpixbuf(pixbuf, 0, 0, size, size);
+```
+
+That file simply isn't in the repo at the path the code expects it. Oddly, `main.c` never
+references the repo's `skin/` folder at all — looks like a leftover from the old Win32 → GTK port
+that never got rewired.
+
+To recover the asset, I extracted it from one of the repo's bundled legacy Windows installers
+(`release/win32/*.exe`, Inno Setup packages):
+
+```shell
+sudo pacman -S innoextract
+innoextract -l release/win32/Yixin2017_May.exe | grep -i bmp
+#  - "app/piece.bmp" (48.2 KiB)
+innoextract -I "app/piece.bmp" release/win32/Yixin2017_May.exe
+```
+
+Turned out unnecessary to go further: `md5sum` showed the extracted `app/piece.bmp` is **byte-identical**
+to the repo's own `skin/skin_2.bmp`. So the repo already ships this asset — it's just filed under the
+wrong name/location for the current code to find it. Fix:
+
+```shell
+cp skin/skin_2.bmp piece.bmp        # default skin (32px cells)
+cp skin/skin_1.bmp piece_dark.bmp   # larger skin (43px cells), used when dark mode is on
+```
+
+After that, zero `GdkPixbuf-CRITICAL` warnings, and the board renders correctly.
+
+## Summary checklist
+
+To get a working local Yixin-Board + Rapfi setup on Linux:
+
+1. Check out `master` (not `gtk3`/`gtk2`).
+2. `make all` (needs `gtk+-3.0` dev package via `pkg-config`).
+3. Copy a CPU-matching `pbrain-rapfi-*` binary into the Yixin-Board directory as `engine` (`chmod +x`).
+4. Copy the engine's `config.toml` and weight files into the same directory; set
+   `coord_conversion_mode = "flipY_X"` in `config.toml`.
+5. Copy `skin/skin_2.bmp` → `piece.bmp` (and `skin/skin_1.bmp` → `piece_dark.bmp` for dark mode) into
+   the same directory, since the code expects a loose `piece.bmp` sprite sheet that isn't shipped
+   under that name.

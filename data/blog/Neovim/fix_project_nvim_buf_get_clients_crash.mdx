@@ -1,0 +1,75 @@
+---
+title: 'Fix: project.nvim crashes with "attempt to call field buf_get_clients (a nil value)"'
+tags: [Neovim]
+date: 2026-12-17
+---
+
+---
+
+## The error
+
+Opening a file from `neo-tree.nvim` (or any `BufEnter`) throws:
+
+```
+E5108: Lua: ...project.nvim/lua/project_nvim/project.lua:16: attempt to call
+field 'buf_get_clients' (a nil value)
+
+stack traceback:
+	...project_nvim/project.lua:16: in function 'find_lsp_root'
+	...project_nvim/project.lua:203: in function 'get_project_root'
+	...project_nvim/project.lua:248: in function 'on_buf_enter'
+```
+
+---
+
+## Why it happens
+
+* `ahmedkhalf/project.nvim` detects your project root in two ways: by **LSP
+  root dir** or by **pattern matching** (`.git`, `package.json`, etc.).
+* Its LSP detection path calls `vim.lsp.buf_get_clients()` — an API that was
+  **deprecated in Neovim 0.10 and removed entirely in Neovim 0.11+**, in
+  favor of `vim.lsp.get_clients()`.
+* The plugin is largely unmaintained, so it was never updated for the
+  rename.
+* `neo-tree.nvim` isn't at fault — it just happens to trigger `BufEnter`
+  when you open a file, which is where `project.nvim`'s broken code runs.
+
+Check your version to confirm:
+
+```
+nvim --version | head -n 1
+# NVIM v0.13.0   <- buf_get_clients is gone here
+```
+
+---
+
+## The fix
+
+Skip the broken LSP detection path and rely on pattern-based detection
+instead, in your `project.nvim` setup (e.g. `lua/plugins/project.lua`):
+
+```lua
+return {
+  "ahmedkhalf/project.nvim",
+  config = function()
+    require("project_nvim").setup({
+      manual_mode = false,
+      show_hidden = true,
+      -- "lsp" detection calls vim.lsp.buf_get_clients(), which was removed
+      -- in Neovim 0.11+. Disable it to avoid crashing on every BufEnter;
+      -- "pattern" detection (via patterns like .git) still works fine.
+      detection_methods = { "pattern" },
+    })
+  end,
+}
+```
+
+Restart Neovim — the crash is gone, and project root detection still works
+via `.git` (and whatever other patterns you configure).
+
+---
+
+## Alternative
+
+If you specifically need LSP-based root detection, switch to a maintained
+fork instead of patching around the dead API, e.g. `Zeioth/project.nvim`.
