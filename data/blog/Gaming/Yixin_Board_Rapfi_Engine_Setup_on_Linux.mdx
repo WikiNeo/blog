@@ -2,7 +2,7 @@
 title: 'Setting Up Yixin-Board + Rapfi Engine on Linux'
 tags: [Gaming, Linux]
 date: 2026-12-17
-summary: How to pick the right branch, build Yixin-Board on Linux, wire up the Rapfi engine with its config/weights, and fix a missing board/piece skin bitmap.
+summary: How to pick the right branch, build Yixin-Board on Linux, wire up the Rapfi engine with its config/weights, fix a missing board/piece skin bitmap, add an adjustable board/piece zoom setting, fix the color-key compositing bug that broke stone rendering at non-native zoom levels, and add a working app-launcher entry.
 ---
 
 Notes from getting [Yixin-Board](https://github.com/accreator/Yixin-Board) (a GTK3 GUI for the
@@ -133,6 +133,169 @@ cp skin/skin_1.bmp piece_dark.bmp   # larger skin (43px cells), used when dark m
 
 After that, zero `GdkPixbuf-CRITICAL` warnings, and the board renders correctly.
 
+## 5. Making the board/piece size adjustable
+
+The main window is hardcoded non-resizable (`gtk_window_set_resizable(GTK_WINDOW(windowmain), FALSE)`),
+and the board/pieces are a grid of fixed-pixel `GdkPixbuf` tiles sliced from the `piece.bmp` sprite
+sheet at its native resolution — there's no zoom anywhere. (Note: the *grid line count*, e.g. 15×15
+vs 19×19, was already adjustable via `Game → Board Size` — that's a separate, pre-existing setting.)
+
+Added a new persisted `boardscale` setting (50–400%, default 100), wired into the same `Game → Board
+Size` dialog as a second field ("Board/Piece Scale %"). Changing it triggers the same respawn-on-change
+mechanism the app already uses for board-size changes (edits `settings.txt`, relaunches the process).
+
+The implementation rescales the whole sprite sheet once, right after it's loaded and before it's
+sliced into tiles:
+
+```c
+pixbuf = gdk_pixbuf_new_from_file(piecepicname, NULL);
+if (pixbuf && boardscale != 100) {
+    int new_w = (int)((int64_t)gdk_pixbuf_get_width(pixbuf)  * boardscale / 100);
+    int new_h = (int)((int64_t)gdk_pixbuf_get_height(pixbuf) * boardscale / 100);
+    GdkPixbuf *scaled = gdk_pixbuf_scale_simple(pixbuf, new_w, new_h, GDK_INTERP_NEAREST);
+    if (scaled) { g_object_unref(pixbuf); pixbuf = scaled; }
+}
+size = gdk_pixbuf_get_height(pixbuf);   // every tile offset below is a multiple of this
+```
+
+Since every tile size/offset used downstream is already expressed as a multiple of
+`gdk_pixbuf_get_height(pixbuf)` rather than a hardcoded constant, rescaling the whole sheet once keeps
+everything self-consistent with no other code changes needed. `GDK_INTERP_NEAREST` (not bilinear) is
+used deliberately — see below for why.
+
+## 6. Zooming broke stone rendering (color-key compositing bug)
+
+After adding the scale setting, pieces looked wrong as soon as `boardscale != 100`: black stones
+could disappear entirely, replaced by just the crosshair grid lines.
+
+Root cause: the compositing code that draws stones/marks onto the board identifies
+"background/transparent" pixels by an **exact byte match** against a single marker pixel sampled
+from the sheet at a **hardcoded coordinate**, `(size * 16, 3)` — a very specific green,
+`(44, 154, 44)` in this skin, that only lives on that one exact row of the native-resolution sheet:
+
+```c
+background = gdk_pixbuf_new_subpixbuf(pixbuf, size * 16, 3, 1, 1);
+```
+
+My first version of the scaling code rescaled the sheet and then re-sampled that *same literal row
+offset 3* from the **already-scaled** image. With nearest-neighbor scaling, sampling a fixed
+destination row maps back to a *different* source row than before. For example, at 200% scale, row 3
+of the scaled (64px-tall) sheet maps back to row 1 of the original 32px sheet — which is solid black,
+not the green marker:
+
+```shell
+$ python3 -c "
+im = ...  # load piece.bmp
+for scale_pct in [50, 150, 200, 300]:
+    new_h = round(32 * scale_pct / 100)
+    src_row = int(3 * 32 / new_h)           # nearest-neighbor's reverse mapping
+    print(scale_pct, '->', src_row, im.getpixel((16*32, src_row)))
+"
+# 200 -> 1 (0, 0, 0)      <- black, not the (44,154,44) marker!
+```
+
+With the marker color wrongly resolved to black, the compositing logic treats black pixels as
+"background" and erases them — which is exactly the black stone's own color, so the stone vanishes.
+
+**Fix:** capture the marker color from the **original, unscaled** sheet before resizing it, and reuse
+that exact captured color afterward instead of re-sampling the scaled image:
+
+```c
+GdkPixbuf *bgcolormarker = NULL;
+if (pixbuf && boardscale != 100) {
+    int orig_h = gdk_pixbuf_get_height(pixbuf);
+    bgcolormarker = gdk_pixbuf_new_subpixbuf(pixbuf, orig_h * 16, 3, 1, 1);
+    /* ... scale pixbuf as before ... */
+}
+background = bgcolormarker ? bgcolormarker : gdk_pixbuf_new_subpixbuf(pixbuf, size * 16, 3, 1, 1);
+```
+
+`gdk_pixbuf_new_subpixbuf()` keeps its own internal reference to the parent pixbuf alive, so
+`bgcolormarker` stays valid even after the original (unscaled) `pixbuf` is `g_object_unref()`'d and
+replaced by the scaled copy.
+
+To verify without having to drive real mouse clicks into the GTK app, I wrote a small standalone
+harness (just `gdk-pixbuf-2.0`, no display needed) that replicates the exact tile-compositing loop
+from `main.c` and dumps the generated tiles as PNGs for the buggy vs. fixed code paths:
+
+```shell
+gcc scale_test.c -O2 -o scale_test $(pkg-config --cflags --libs gdk-pixbuf-2.0)
+./scale_test 100 ok     /tmp/s100         # baseline
+./scale_test 200 buggy  /tmp/s200_buggy   # old scaling code
+./scale_test 200 ok     /tmp/s200_fixed   # fixed scaling code
+```
+
+```
+boardscale=100 buggy=0  size=32  background marker RGB=(44,154,44)   <- correct
+boardscale=200 buggy=1  size=64  background marker RGB=(0,0,0)       <- wrong row sampled!
+boardscale=200 buggy=0  size=64  background marker RGB=(44,154,44)   <- fixed
+```
+
+Visual diff confirmed it: at 200% with the buggy code the black stone tile rendered as empty
+crosshair lines with no stone; with the fix it was pixel-correct, just 2× the baseline tile.
+
+(Also worth remembering: `make clean`'s rule deletes `icon.icns` as a build artifact, but it's
+actually a tracked file in this repo — `git checkout -- icon.icns` after a clean build if that
+happens.)
+
+## 7. Adding it to the app launcher
+
+A plain `.desktop` entry, the same mechanism Steam/etc. already use on this box
+(`~/.local/share/applications/*.desktop`):
+
+```ini
+[Desktop Entry]
+Type=Application
+Name=Yixin Board
+GenericName=Gomoku/Renju Board
+Comment=GTK3 GUI for the Rapfi gomoku/renju engine
+Exec=/home/wikineo/Code/Yixin-Board/Yixin
+Path=/home/wikineo/Code/Yixin-Board
+Icon=yixin-board
+Terminal=false
+Categories=Game;BoardGame;
+StartupNotify=true
+```
+
+The important part is `Path=` — it sets the process's working directory. Since the binary relies on
+relative paths for everything (`piece.bmp`, `engine`, `config.toml`, `language/`, `skin/`,
+`function/`...), launching it from an arbitrary cwd (which is what most app launchers do by default
+without a `Path=` key) reproduces every bug fixed above: `Panic!`/abort from the missing `engine`,
+and the missing-image `GdkPixbuf-CRITICAL` spam from the missing `piece.bmp`.
+
+For the icon, `icon.ico` is bundled in the repo but `.ico` isn't a standard freedesktop icon format,
+so extract a PNG from it with `icoutils` and install it into the user icon theme:
+
+```shell
+sudo pacman -S icoutils  # provides icotool
+icotool -x icon.ico -o yixin-board.png --width=256
+mkdir -p ~/.local/share/icons/hicolor/256x256/apps
+cp yixin-board.png ~/.local/share/icons/hicolor/256x256/apps/
+```
+
+Then validate and register:
+
+```shell
+desktop-file-validate ~/.local/share/applications/yixin-board.desktop
+update-desktop-database ~/.local/share/applications
+```
+
+`desktop-file-validate` is worth running — a file saved/edited through some tools can pick up CRLF
+line endings, which it rejects with: `error: file contains at least one line ending with a carriage
+return, while lines should only be separated by a line feed character`. Fix with `sed -i 's/\r$//'
+yixin-board.desktop` if that happens.
+
+To test the entry the same way a real launcher would invoke it (without having to click through an
+actual launcher UI), use `gtk-launch <desktop-file-basename-without-.desktop>`:
+
+```shell
+gtk-launch yixin-board
+# confirm cwd + child engine process:
+pgrep -af Yixin
+pwdx <pid>        # should print /home/wikineo/Code/Yixin-Board
+pgrep -af "./engine"
+```
+
 ## Summary checklist
 
 To get a working local Yixin-Board + Rapfi setup on Linux:
@@ -145,3 +308,12 @@ To get a working local Yixin-Board + Rapfi setup on Linux:
 5. Copy `skin/skin_2.bmp` → `piece.bmp` (and `skin/skin_1.bmp` → `piece_dark.bmp` for dark mode) into
    the same directory, since the code expects a loose `piece.bmp` sprite sheet that isn't shipped
    under that name.
+6. If you want an adjustable board/piece zoom, patch in a `boardscale` setting (`Game → Board Size`
+   dialog) that rescales `piece.bmp` once at load with `GDK_INTERP_NEAREST`, **and** make sure the
+   color-key "background marker" pixel used for stone compositing is sampled from the *original*
+   sheet before scaling, not re-sampled from the scaled image — otherwise stones can silently vanish
+   at any zoom level other than 100%.
+7. For an app-launcher entry, write a `.desktop` file with a `Path=` key pointing at the
+   Yixin-Board directory (not just `Exec=`) so its relative-path asset loading keeps working when
+   launched from elsewhere, and extract a PNG icon out of `icon.ico` with `icotool` since `.ico`
+   isn't a valid freedesktop icon format.
