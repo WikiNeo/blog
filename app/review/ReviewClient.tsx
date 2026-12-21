@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import Link from '@/components/Link'
 import {
   loadState,
@@ -10,6 +10,10 @@ import {
   rate,
   reviewStreak,
   saveState,
+  saveSettings,
+  settingsSnapshot,
+  parseSettings,
+  doneToday,
   Rating,
 } from '@/utils/reviewStore'
 
@@ -20,28 +24,41 @@ interface Post {
 }
 
 export default function ReviewClient({ posts }: { posts: Post[] }) {
-  const raw = useSyncExternalStore(subscribe, () => JSON.stringify(loadState()), () => '{}')
+  const raw = useSyncExternalStore(
+    subscribe,
+    () => JSON.stringify(loadState()),
+    () => '{}'
+  )
   const state = useMemo(() => JSON.parse(raw), [raw])
+  const settingsRaw = useSyncExternalStore(subscribe, settingsSnapshot, () => '')
+  const settings = useMemo(() => parseSettings(settingsRaw), [settingsRaw])
   const [tag, setTag] = useState('')
   const [seed, setSeed] = useState(0)
+  const [order, setOrder] = useState<string[] | null>(null)
+  useEffect(() => {
+    const paths = posts.map((p) => p.path)
+    for (let i = paths.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1))
+      ;[paths[i], paths[j]] = [paths[j], paths[i]]
+    }
+    setOrder(paths)
+  }, [posts, seed])
   const t = today()
 
+  const byPath = useMemo(() => new Map(posts.map((p) => [p.path, p])), [posts])
   const tags = useMemo(() => Array.from(new Set(posts.flatMap((p) => p.tags))).sort(), [posts])
   const pool = posts.filter((p) => !tag || p.tags.includes(tag))
-  const due = pool
+  const done = doneToday(state)
+  const dueAll = pool
     .filter((p) => state[p.path] && state[p.path].due <= t)
     .sort((a, b) => state[a.path].due - state[b.path].due)
-  const fresh = useMemo(
-    () => {
-      void seed
-      return pool
-        .filter((p) => !state[p.path])
-        .sort(() => Math.random() - 0.5)
-        .slice(0, 5)
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [pool.length, tag, seed, Object.keys(state).length]
-  )
+  const reviewsLeft = Math.max(0, settings.reviewsPerDay - done.reviewed)
+  const newLeft = Math.max(0, settings.newPerDay - done.added)
+  const due = dueAll.slice(0, reviewsLeft)
+  // Shuffle after mount only: Math.random() during render breaks hydration.
+  const fresh = (order ?? [])
+    .map((path) => byPath.get(path))
+    .filter((p): p is Post => !!p && !state[p.path] && (!tag || p.tags.includes(tag)))
   const learned = Object.keys(state).length
   const upcoming = pool
     .filter((p) => state[p.path] && state[p.path].due > t)
@@ -96,7 +113,7 @@ export default function ReviewClient({ posts }: { posts: Post[] }) {
       <h1 className="text-3xl font-extrabold tracking-tight sm:text-4xl">Review</h1>
       <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
         {[
-          ['Due today', due.length],
+          ['Due total', dueAll.length],
           ['In schedule', learned],
           ['Not started', posts.length - learned],
           ['Day streak', reviewStreak(state)],
@@ -124,19 +141,38 @@ export default function ReviewClient({ posts }: { posts: Post[] }) {
       <section>
         <h2 className="text-xl font-bold">Due for review</h2>
         <ul className="divide-y divide-gray-200 dark:divide-gray-700">
-          {due.length ? due.map((p) => row(p)) : <li className="py-3 text-gray-500">All caught up 🎉</li>}
+          {due.length ? (
+            due.map((p) => row(p))
+          ) : (
+            <li className="py-3 text-gray-500">
+              {dueAll.length ? 'Daily review limit reached.' : 'All caught up 🎉'}
+            </li>
+          )}
         </ul>
+        {dueAll.length > due.length && (
+          <p className="mt-2 text-sm text-gray-500">
+            {dueAll.length - due.length} more due, carried over to the next days.
+          </p>
+        )}
       </section>
 
       <section>
         <h2 className="flex items-center gap-3 text-xl font-bold">
           Learn something new
-          <button onClick={() => setSeed(seed + 1)} className="text-primary-500 text-sm font-normal">
+          <button
+            onClick={() => setSeed(seed + 1)}
+            className="text-primary-500 text-sm font-normal"
+          >
             shuffle
           </button>
         </h2>
         <ul className="divide-y divide-gray-200 dark:divide-gray-700">
-          {fresh.map((p) => row(p))}
+          {fresh.slice(0, newLeft).map((p) => row(p))}
+          {newLeft === 0 && (
+            <li className="py-3 text-gray-500">
+              Daily limit of new posts reached. See you tomorrow.
+            </li>
+          )}
         </ul>
       </section>
 
@@ -148,6 +184,33 @@ export default function ReviewClient({ posts }: { posts: Post[] }) {
           </ul>
         </section>
       )}
+
+      <section className="flex flex-wrap items-center gap-4 text-sm text-gray-500">
+        <span>
+          Today: {done.added}/{settings.newPerDay} new, {done.reviewed}/{settings.reviewsPerDay}{' '}
+          reviews
+        </span>
+        {(
+          [
+            ['newPerDay', 'New per day'],
+            ['reviewsPerDay', 'Reviews per day'],
+          ] as const
+        ).map(([k, label]) => (
+          <label key={k} className="flex items-center gap-1">
+            {label}
+            <input
+              type="number"
+              min={0}
+              max={200}
+              value={settings[k]}
+              onChange={(e) =>
+                saveSettings({ ...settings, [k]: Math.max(0, Number(e.target.value) || 0) })
+              }
+              className="w-16 rounded border border-gray-300 bg-transparent px-2 py-0.5 dark:border-gray-600"
+            />
+          </label>
+        ))}
+      </section>
 
       <section className="flex gap-4 text-sm text-gray-500">
         <span>Progress is stored in this browser only.</span>

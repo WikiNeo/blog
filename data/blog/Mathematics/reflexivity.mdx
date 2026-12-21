@@ -1,0 +1,124 @@
+---
+title: "Reflexivity"
+tags: [Mathematics]
+date: 2026-12-21
+---
+
+## Reflexivity in Mathematics
+
+**Reflexivity** is the property that every element is related to itself. It is one of the three axioms of an equivalence relation, alongside symmetry and transitivity.
+
+---
+
+### Definition
+
+Let $R$ be a binary relation on a set $A$, that is, $R \subseteq A \times A$. Then $R$ is **reflexive** if
+
+$$
+\forall a \in A,\ (a, a) \in R
+$$
+
+We often write $a \, R \, a$ for $(a, a) \in R$.
+
+**Example: equality.** Take $A = \{1, 2, 3\}$ and let $R$ be the relation "$=$". As a set of pairs,
+
+$$
+R = \{(1, 1), (2, 2), (3, 3)\}
+$$
+
+The definition asks us to check the condition for **every** $a \in A$:
+
+- $a = 1$: $(1, 1) \in R$ ✅
+- $a = 2$: $(2, 2) \in R$ ✅
+- $a = 3$: $(3, 3) \in R$ ✅
+
+All three checks pass, so $=$ is reflexive. Equivalently, $a = a$ is true for every $a$. In fact, $R$ is exactly the diagonal $\Delta_A$, the smallest possible reflexive relation on $A$. Removing any pair, say $(2, 2)$, would break reflexivity, because the definition would then fail at $a = 2$.
+
+Related notions:
+
+| Property | Definition |
+|----------|------------|
+| **Reflexive** | $\forall a,\ a \, R \, a$ |
+| **Irreflexive** | $\forall a,\ \neg(a \, R \, a)$ |
+| **Non-reflexive** | Not reflexive (some $a$ fails $a \, R \, a$) |
+
+Note that irreflexive is **stronger** than non-reflexive. A relation can be neither reflexive nor irreflexive.
+
+---
+
+### Examples
+
+**Reflexive relations:**
+
+- Equality $=$ on any set: $a = a$.
+- $\le$ and $\ge$ on $\mathbb{R}$: $a \le a$.
+- Divisibility $\mid$ on $\mathbb{Z}\setminus\{0\}$: $a \mid a$.
+- Subset $\subseteq$ on sets: $A \subseteq A$.
+- Congruence mod $n$: $a \equiv a \pmod n$.
+- Similarity of triangles.
+
+**Irreflexive relations:**
+
+- Strict order $<$ on $\mathbb{R}$: $a < a$ is never true.
+- Proper subset $\subsetneq$.
+- "Is a parent of".
+
+**Neither:**
+
+Let $A = \{1, 2\}$ and $R = \{(1, 1)\}$. Then $1 \, R \, 1$ holds but $2 \, R \, 2$ fails, so $R$ is neither reflexive nor irreflexive.
+
+---
+
+### Reflexivity in the Matrix and Graph View
+
+On a finite set $A = \{a_1, \dots, a_n\}$, a relation is an $n \times n$ boolean matrix $M$ with $M_{ij} = 1$ iff $a_i \, R \, a_j$.
+
+- $R$ is reflexive iff **every diagonal entry is 1**.
+- $R$ is irreflexive iff **every diagonal entry is 0**.
+
+As a directed graph, $R$ is reflexive iff **every vertex has a self-loop**.
+
+---
+
+### Reflexive Closure
+
+Any relation $R$ on $A$ can be made reflexive in the most economical way by adding the diagonal:
+
+$$
+R^{\text{refl}} = R \cup \Delta_A, \qquad \Delta_A = \{(a, a) : a \in A\}
+$$
+
+This is the **smallest reflexive relation containing $R$**. For example, the reflexive closure of $<$ is $\le$.
+
+---
+
+### Reflexivity and Equivalence Relations
+
+A relation is an **equivalence relation** iff it is
+
+1. **Reflexive:** $a \sim a$
+2. **Symmetric:** $a \sim b \implies b \sim a$
+3. **Transitive:** $a \sim b \text{ and } b \sim c \implies a \sim c$
+
+A common misconception is that reflexivity follows from symmetry and transitivity. The "proof" goes: $a \sim b \implies b \sim a$, so $a \sim b \sim a$, hence $a \sim a$. This only works if $a$ is related to **something**. Counterexample: on $A = \{1, 2\}$, the empty relation $R = \varnothing$ is symmetric and transitive (vacuously) but not reflexive.
+
+Likewise, a **partial order** is reflexive, antisymmetric and transitive, which makes $\le$ a partial order and $<$ a strict partial order.
+
+---
+
+### Reflexivity in Other Areas
+
+- **Logic:** the law of identity $P \to P$, and $\vdash A \to A$ in proof systems.
+- **Category theory:** every object $A$ has an identity morphism $\mathrm{id}_A : A \to A$, which is the categorical form of reflexivity. A preorder is a category with at most one arrow between objects.
+- **Preorders:** reflexive and transitive relations, a weaker structure than partial orders.
+- **Topology:** every set is contained in its own closure, $A \subseteq \overline{A}$.
+- **Functional analysis:** a Banach space $X$ is called *reflexive* when the canonical map $X \to X^{**}$ is a bijection. Here the word means "the space is isomorphic to its double dual", a different usage from relations but in the same spirit of mapping onto oneself.
+
+---
+
+### Key Takeaways
+
+- Reflexivity says $a \, R \, a$ for **all** $a$, not just some.
+- Irreflexive and non-reflexive are different things.
+- The reflexive closure is $R \cup \Delta_A$.
+- Reflexivity is **not** implied by symmetry and transitivity alone.

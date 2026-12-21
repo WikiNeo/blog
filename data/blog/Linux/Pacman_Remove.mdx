@@ -2,40 +2,89 @@
 title: "Pacman Remove"
 tags: [Linux]
 date: 2022-12-06
-summary: Remove package(s) from the system.
+summary: A practical guide to removing packages on Arch Linux with pacman -R, including the -s, -c, -n and -u flags.
 ---
 
-## OPERATION
+Installing software on Arch is easy. Cleaning it up properly takes a bit more care. Pacman's remove operation, `-R` (or `--remove`), uninstalls packages, but its flags decide whether you leave behind orphaned dependencies, break other packages, or lose your config files.
+
+This post covers what each flag does and when I use it.
+
+## The basics
 
 ```shell
--R, --remove
-           Remove package(s) from the system. Groups can also be specified to be removed, in which
-           case every package in that group will be removed. Files belonging to the specified package
-           will be deleted, and the database will be updated. Most configuration files will be saved
-           with a .pacsave extension unless the --nosave option is used. See Remove Options below.
+sudo pacman -R <package>
 ```
 
-## REMOVE OPTIONS (APPLY TO -R)
+This deletes the package's files and updates pacman's database. You can also pass a **group** name, and every package in that group will be removed.
+
+Config files get special treatment. If a package owns a config file you've modified, pacman saves it as `<file>.pacsave` instead of deleting it. That way a reinstall doesn't cost you your settings.
+
+## The flags
+
+### `-s`, `--recursive`: remove unused dependencies too
 
 ```shell
-       -c, --cascade
-           Remove all target packages, as well as all packages that depend on one or more target
-           packages. This operation is recursive and must be used with care, since it can remove many
-           potentially needed packages.
-
-       -n, --nosave
-           Instructs pacman to ignore file backup designations. Normally, when a file is removed from
-           the system, the database is checked to see if the file should be renamed with a .pacsave
-           extension.
-
-       -s, --recursive
-           Remove each target specified including all of their dependencies, provided that (A) they
-           are not required by other packages; and (B) they were not explicitly installed by the
-           user. This operation is recursive and analogous to a backwards --sync operation, and it
-           helps keep a clean system without orphans. If you want to omit condition (B), pass this
-           option twice.
-
-       -u, --unneeded
-           Removes targets that are not required by any other packages. This is mostly useful when
-           removing a group without using the -c option, to avoid breaking any dependencies.
+sudo pacman -Rs <package>
 ```
+
+This is the one I use most. It removes the package and also its dependencies, as long as:
+
+1. no other package still needs them, and
+2. you didn't install them explicitly.
+
+It works like `pacman -S` in reverse, and it keeps orphaned packages from piling up.
+
+If you also want to remove dependencies that you installed explicitly, pass the flag twice (`-Rss`).
+
+### `-n`, `--nosave`: skip the `.pacsave` backups
+
+```shell
+sudo pacman -Rn <package>
+```
+
+Normally pacman renames modified config files to `.pacsave`. With `-n` it deletes them outright. This is useful when you want a truly clean removal, with no stray files left in `/etc`.
+
+A common combination is `-Rns`, which removes the package, its unused dependencies and its config files.
+
+### `-c`, `--cascade`: remove everything that depends on it
+
+```shell
+sudo pacman -Rc <package>
+```
+
+This removes the target and **every package that depends on it**, recursively.
+
+> ⚠️ Use this with care. It can take out a lot of packages you still need. Read the list pacman shows you before confirming.
+
+### `-u`, `--unneeded`: only remove if nothing needs it
+
+```shell
+sudo pacman -Ru <group-or-package>
+```
+
+This removes only the targets that no other package requires. It's mostly useful when removing a group without `-c`, because it avoids breaking dependencies.
+
+## Quick reference
+
+| Flag | Long form | What it does |
+| ---- | --------- | ------------ |
+| `-s` | `--recursive` | Also remove dependencies that are unused and not explicitly installed |
+| `-n` | `--nosave` | Don't keep `.pacsave` backups of config files |
+| `-c` | `--cascade` | Also remove all packages that depend on the target |
+| `-u` | `--unneeded` | Skip targets that other packages still require |
+
+## My usual workflow
+
+```shell
+# Remove a package, its unused deps, and its config files
+sudo pacman -Rns <package>
+
+# Not sure what it would remove? Check what depends on it first
+pacman -Qi <package> | grep "Required By"
+```
+
+The second command is a good habit before reaching for `-c`.
+
+## Reference
+
+These descriptions come from `man pacman`. For the full details, run `man pacman` and look for the **REMOVE OPTIONS** section.
