@@ -118,6 +118,17 @@ export default async function Page(props: { params: Promise<{ slug: string[] }> 
     }
   }
 
+  // Related posts: rank by number of shared tags, newest first on ties
+  const related = post.tags?.length
+    ? sortedCoreContents
+        .filter((p) => p.slug !== slug)
+        .map((p) => ({ p, n: (p.tags ?? []).filter((t) => post.tags.includes(t)).length }))
+        .filter((x) => x.n > 0)
+        .sort((a, b) => b.n - a.n)
+        .slice(0, 5)
+        .map((x) => ({ path: x.p.path, title: x.p.title }))
+    : []
+
   const jsonLd = post.structuredData
   jsonLd['author'] = authorDetails.map((author) => {
     return {
@@ -141,6 +152,7 @@ export default async function Page(props: { params: Promise<{ slug: string[] }> 
         prev={prev}
         tagNext={tagNext}
         tagPrev={tagPrev}
+        related={related}
         primaryTag={post.tags && post.tags.length > 0 ? post.tags[0] : null}
       >
         <MDXLayoutRenderer code={post.body.code} components={components} toc={post.toc} />

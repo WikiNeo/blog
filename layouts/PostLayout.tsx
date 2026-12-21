@@ -9,6 +9,8 @@ import Image from '@/components/Image'
 import Tag from '@/components/Tag'
 import siteMetadata from '@/data/siteMetadata'
 import ScrollTopAndComment from '@/components/ScrollTopAndComment'
+import ReviewButtons from '@/components/ReviewButtons'
+import RelatedPosts from '@/components/RelatedPosts'
 import RandomBlogButton from '@/components/RandomBlogButton'
 
 const editUrl = (path) => `${siteMetadata.siteRepo}/blob/main/data/${path}`
@@ -30,6 +32,7 @@ interface LayoutProps {
   tagNext?: { path: string; title: string }
   tagPrev?: { path: string; title: string }
   primaryTag?: string
+  related?: { path: string; title: string }[]
   children: ReactNode
 }
 
@@ -41,6 +44,7 @@ export default function PostLayout({
   tagNext,
   tagPrev,
   primaryTag,
+  related = [],
   children,
 }: LayoutProps) {
   const { filePath, path, slug, date, title, tags } = content
@@ -108,6 +112,8 @@ export default function PostLayout({
             {/* </dl> */}
             <div className="divide-y divide-gray-200 xl:col-span-3 xl:row-span-2 xl:pb-0 dark:divide-gray-700">
               <div className="prose dark:prose-invert max-w-none pt-10 pb-8">{children}</div>
+              <ReviewButtons path={path} />
+              <RelatedPosts posts={related} />
               {/* <div className="pt-6 pb-6 text-sm text-gray-700 dark:text-gray-300"> */}
               {/*   <Link href={discussUrl(path)} rel="nofollow"> */}
               {/*     Discuss on Twitter */}
