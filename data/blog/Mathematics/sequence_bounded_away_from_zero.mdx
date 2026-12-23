@@ -1,0 +1,118 @@
+---
+title: "Sequence Bounded Away from Zero"
+tags: [Mathematics]
+date: 2026-12-23
+---
+
+## Sequence Bounded Away from Zero
+
+A sequence is **bounded away from zero** if its terms can never get arbitrarily close to $0$. This is the condition needed to define the reciprocal of a real number in the construction of $\mathbb{R}$ from Cauchy sequences (Tao, *Analysis I*, Section 5.3).
+
+---
+
+### Definition
+
+A sequence $(a_n)_{n=1}^{\infty}$ of rationals is **bounded away from zero** if there exists a rational $c > 0$ such that
+
+$$
+|a_n| \ge c \quad \text{for all } n \ge 1
+$$
+
+The order of the quantifiers matters: a **single** $c$ has to work for **every** $n$.
+
+---
+
+### Examples
+
+| Sequence | Bounded away from zero? | Reason |
+|----------|-------------------------|--------|
+| $1, -1, 1, -1, \ldots$ | ✅ | $\lvert a_n \rvert \ge 1$ |
+| $10, 100, 1000, \ldots$ | ✅ | $\lvert a_n \rvert \ge 10$ |
+| $0.1, 0.01, 0.001, \ldots$ | ❌ | every $c > 0$ is eventually too big |
+| $0, 0.9, 0.99, 0.999, \ldots$ | ❌ | $a_1 = 0$ |
+
+Two points to notice:
+
+- **Every term being non-zero is not enough.** In the third sequence no term is $0$, yet the terms approach $0$.
+- **One zero term is enough to fail.** The fourth sequence has limit $1$, but the definition asks about all $n$, including $n = 1$.
+
+The first sequence also shows that being bounded away from zero does not make a sequence Cauchy.
+
+---
+
+### Every Non-Zero Real Has Such a Representative
+
+**Lemma.** If $x \ne 0$ is a real number, then $x = \mathrm{LIM}_{n \to \infty}\, a_n$ for some Cauchy sequence $(a_n)$ which is bounded away from zero.
+
+**Proof.** Write $x = \mathrm{LIM}_{n \to \infty}\, b_n$ with $(b_n)$ Cauchy. Since $x \ne 0$, the sequence $(b_n)$ is not equivalent to $0, 0, 0, \ldots$. So there is a rational $\varepsilon > 0$ such that for every $N$ there is some $n \ge N$ with $|b_n| > \varepsilon$.
+
+Since $(b_n)$ is Cauchy, there is an $N$ such that
+
+$$
+|b_n - b_m| \le \frac{\varepsilon}{2} \quad \text{for all } n, m \ge N
+$$
+
+Pick $n_0 \ge N$ with $|b_{n_0}| > \varepsilon$. Then for all $n \ge N$,
+
+$$
+|b_n| \ge |b_{n_0}| - |b_{n_0} - b_n| \ge \varepsilon - \frac{\varepsilon}{2} = \frac{\varepsilon}{2}
+$$
+
+The terms before $N$ may still be $0$, so we replace them:
+
+$$
+a_n =
+\begin{cases}
+\varepsilon / 2 & \text{if } n < N \\
+b_n & \text{if } n \ge N
+\end{cases}
+$$
+
+Now $|a_n| \ge \varepsilon/2$ for all $n$. The sequences $(a_n)$ and $(b_n)$ agree from $N$ onwards, so they are equivalent. Hence $(a_n)$ is Cauchy and $\mathrm{LIM}\, a_n = x$. $\blacksquare$
+
+---
+
+### Reciprocals of Cauchy Sequences
+
+**Lemma.** If $(a_n)$ is a Cauchy sequence bounded away from zero, then $(a_n^{-1})$ is also a Cauchy sequence.
+
+**Proof.** Let $|a_n| \ge c > 0$ for all $n$. Then
+
+$$
+\left| \frac{1}{a_n} - \frac{1}{a_m} \right| = \frac{|a_m - a_n|}{|a_n|\,|a_m|} \le \frac{|a_n - a_m|}{c^2}
+$$
+
+Given $\varepsilon > 0$, choose $N$ such that $|a_n - a_m| \le c^2 \varepsilon$ for all $n, m \ge N$. The right-hand side is then at most $\varepsilon$. $\blacksquare$
+
+Without the bound this fails: $0.1, 0.01, 0.001, \ldots$ is Cauchy, but its reciprocals $10, 100, 1000, \ldots$ are not even bounded.
+
+---
+
+### Defining the Reciprocal
+
+Let $x \ne 0$ be a real number, and let $(a_n)$ be a Cauchy sequence bounded away from zero with $x = \mathrm{LIM}\, a_n$. The **reciprocal** of $x$ is
+
+$$
+x^{-1} := \mathrm{LIM}_{n \to \infty}\, a_n^{-1}
+$$
+
+This is **well-defined**: it does not depend on which such sequence we choose. Suppose $(b_n)$ is another one with $\mathrm{LIM}\, b_n = x$, and consider
+
+$$
+P = \left(\mathrm{LIM}\, a_n^{-1}\right) \times \left(\mathrm{LIM}\, a_n\right) \times \left(\mathrm{LIM}\, b_n^{-1}\right)
+$$
+
+Multiplying the first two factors gives $P = \mathrm{LIM}\, b_n^{-1}$. Since $\mathrm{LIM}\, a_n = \mathrm{LIM}\, b_n$, we can swap $a_n$ for $b_n$ in the middle factor, and multiplying the last two gives $P = \mathrm{LIM}\, a_n^{-1}$. Therefore
+
+$$
+\mathrm{LIM}\, a_n^{-1} = \mathrm{LIM}\, b_n^{-1}
+$$
+
+---
+
+### Key Takeaways
+
+- Bounded away from zero means $|a_n| \ge c > 0$ for **all** $n$, with one fixed $c$.
+- It is stronger than $a_n \ne 0$ for all $n$.
+- Every non-zero real number is the formal limit of such a Cauchy sequence.
+- This is what makes $x^{-1}$, and therefore division, possible on $\mathbb{R}$.
