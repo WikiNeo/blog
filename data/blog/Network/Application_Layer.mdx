@@ -1,16 +1,35 @@
 ---
 title: "Application Layer"
 tags: [Network]
-date: 2022-11-02
-summary: communications network.
+date: 2026-12-24
+summary: The top layer of a network, where programs agree on how to talk to each other.
 ---
 
-An application layer is an abstraction layer that specifies the shared
-communications protocols and interface methods used by hosts in a
-communications network. An application layer abstraction is specified in
-both the Internet Protocol Suite (TCP/IP) and the OSI model. Although both
-models use the same term for their respective highest-level layer, the
-detailed definitions and purposes are different.
+The **application layer** is the top layer of a network, the one closest to the
+programs you actually use. It sets the rules for how an application on one
+computer talks to an application on another: what they can ask for, how to
+reply, and what the messages look like.
+
+Think of it as the language of a conversation. The layers underneath carry the
+words across; the application layer decides what the words mean.
+
+Some protocols you've probably run into:
+
+- **HTTP** and **HTTPS** for loading web pages
+- **SMTP** for sending email, and **IMAP** for reading it
+- **DNS** for turning a name like `example.com` into an IP address
+- **SSH** for logging in to a remote computer securely
+
+## Two models, one name
+
+Both the TCP/IP model (the Internet Protocol Suite) and the OSI model have an
+"application layer" at the top, but they don't mean quite the same thing.
+
+- In **TCP/IP**, it's a broad layer that covers everything above the transport
+  layer.
+- In **OSI**, it's narrower. Some of that work is split off into two layers just
+  below it: the **presentation layer** (data formats, encryption) and the
+  **session layer** (managing the ongoing conversation).
 
 ## Reference
 

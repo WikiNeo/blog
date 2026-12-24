@@ -1,14 +1,33 @@
 ---
 title: "Layer 4 (transport layer) of the OSI Model"
 tags: [Network]
-date: 2023-12-12
-summary: traffic between hosts and end systems to ensure complete data transfers.
+date: 2026-12-24
+summary: How the transport layer gets data from one computer to another, and which protocols do the job.
 ---
 
-Layer 4 of the OSI model, also known as the transport layer, manages network
-traffic between hosts and end systems to ensure complete data transfers.
-Transport-layer protocols such as TCP, UDP, DCCP, and SCTP are used to control
-the volume of data, where it is sent, and at what rate.
+Layer 4 of the OSI model is called the **transport layer**. Its job is to move
+data between the two computers that are talking to each other (the "hosts", or
+"end systems").
+
+Think of it as a delivery service. It doesn't care much about what's inside the
+package. It cares about getting it to the right place, at a sensible pace. In
+practice, that means it helps decide:
+
+- **How much** data to send
+- **Where** it goes, using port numbers to pick the right application on a computer
+- **How fast** to send it, so the receiver and the network aren't overwhelmed
+
+Different protocols handle this in different ways:
+
+- **TCP** is the careful one. It sets up a connection first, resends anything
+  that gets lost, and keeps everything in order. Web pages and email usually rely
+  on it.
+- **UDP** is the quick one. It just sends the data, with no promise that it will
+  arrive or arrive in order. It's handy for video calls, games, and DNS lookups.
+- **DCCP** is like UDP with manners: it still doesn't resend lost data, but it
+  does slow down when the network is congested.
+- **SCTP** is reliable like TCP, and can also carry several independent streams
+  over one connection, so a delay in one doesn't hold up the others.
 
 ## Reference
 
